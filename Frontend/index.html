@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Team Task Manager</title>
+  <style>
+    body { font-family: Arial; background: #f4f4f4; text-align: center; }
+    .box {
+      background: white;
+      padding: 20px;
+      margin: 30px auto;
+      width: 320px;
+      border-radius: 10px;
+    }
+    input, button, select {
+      padding: 10px;
+      margin: 5px;
+      width: 90%;
+    }
+    button { cursor: pointer; }
+  </style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<script>
+const BASE_URL = "http://localhost:8080";
+
+
+function setToken(t){ localStorage.setItem("token", t); }
+function getToken(){ return localStorage.getItem("token"); }
+function logout(){
+  localStorage.removeItem("token");
+  showLogin();
+}
+
+
+function showLogin(){
+  app.innerHTML = `
+  <div class="box">
+    <h2>Login</h2>
+    <input id="loginEmail" placeholder="Email"><br>
+    <input id="loginPassword" type="password" placeholder="Password"><br>
+    <button onclick="login()">Login</button><br>
+    <button onclick="showSignup()">Go to Signup</button>
+  </div>`;
+}
+
+async function login(){
+  const emailVal = document.getElementById("loginEmail").value.trim();
+  const passVal = document.getElementById("loginPassword").value.trim();
+
+  if (!emailVal || !passVal) {
+    alert("All fields required");
+    return;
+  }
+
+  try {
+    const res = await fetch(BASE_URL + "/auth/login", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        email: emailVal,
+        password: passVal
+      })
+    });
+
+    const text = await res.text();
+    console.log("Login:", res.status, text);
+
+    if (!res.ok) {
+      alert("Login failed: " + text);
+      return;
+    }
+
+    setToken(text);
+    showDashboard();
+
+  } catch (e) {
+    console.error(e);
+    alert("Backend not reachable");
+  }
+}
+
+
+function showSignup(){
+  app.innerHTML = `
+  <div class="box">
+    <h2>Signup</h2>
+    <input id="name" placeholder="Name"><br>
+    <input id="email" placeholder="Email"><br>
+    <input id="password" type="password" placeholder="Password"><br>
+    <select id="role">
+      <option value="ADMIN">ADMIN</option>
+      <option value="MEMBER">MEMBER</option>
+    </select><br>
+    <button onclick="signup()">Signup</button>
+    <button onclick="showLogin()">Back</button>
+  </div>`;
+}
+
+async function signup(){
+  const nameVal = document.getElementById("name").value.trim();
+  const emailVal = document.getElementById("email").value.trim();
+  const passVal = document.getElementById("password").value.trim();
+  const roleVal = document.getElementById("role").value;
+
+  if (!nameVal || !emailVal || !passVal) {
+    alert("All fields required");
+    return;
+  }
+
+  try {
+    const res = await fetch(BASE_URL + "/auth/signup", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        name: nameVal,
+        email: emailVal,
+        password: passVal,
+        role: roleVal
+      })
+    });
+
+    const text = await res.text();
+    console.log("Signup:", res.status, text);
+
+    if (!res.ok) {
+      alert("Signup failed: " + text);
+      return;
+    }
+
+    alert("Signup successful");
+    showLogin();
+
+  } catch (e) {
+    console.error(e);
+    alert("Server error");
+  }
+}
+
+
+function showDashboard(){
+  app.innerHTML = `
+  <div class="box">
+    <h2>Dashboard</h2>
+    <p id="data">Loading...</p>
+    <button onclick="showProjects()">Projects</button>
+    <button onclick="showTasks()">Tasks</button>
+    <button onclick="logout()">Logout</button>
+  </div>`;
+
+  fetch(BASE_URL + "/dashboard", {
+    headers: {
+      "Authorization": "Bearer " + getToken()
+    }
+  })
+  .then(res => res.json())
+  .then(d => {
+    data.innerText =
+      "Total: " + d.total +
+      " | Completed: " + d.completed +
+      " | Pending: " + d.pending +
+      " | Overdue: " + d.overdue;
+  })
+  .catch(() => data.innerText = "Error loading dashboard");
+}
+
+
+function showProjects(){
+  app.innerHTML = `
+  <div class="box">
+    <h2>Projects (ADMIN)</h2>
+    <input id="pname" placeholder="Project name">
+    <button onclick="addProject()">Add</button>
+    <ul id="plist"></ul>
+    <button onclick="showDashboard()">Back</button>
+  </div>`;
+  loadProjects();
+}
+
+function loadProjects(){
+  fetch(BASE_URL + "/projects", {
+    headers: {
+      "Authorization": "Bearer " + getToken()
+    }
+  })
+  .then(res => {
+    if (!res.ok) throw new Error("Access denied");
+    return res.json();
+  })
+  .then(d => {
+    plist.innerHTML = d.map(p => `<li>${p.name}</li>`).join("");
+  })
+  .catch(() => plist.innerHTML = "<li>Only ADMIN can access</li>");
+}
+
+function addProject(){
+  const pnameVal = document.getElementById("pname").value;
+
+  fetch(BASE_URL + "/projects", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + getToken()
+    },
+    body: JSON.stringify({ name: pnameVal })
+  }).then(loadProjects);
+}
+
+
+function showTasks(){
+  app.innerHTML = `
+  <div class="box">
+    <h2>Tasks</h2>
+    <input id="title" placeholder="Task title">
+    <button onclick="addTask()">Add</button>
+    <ul id="tlist"></ul>
+    <button onclick="showDashboard()">Back</button>
+  </div>`;
+  loadTasks();
+}
+
+function loadTasks(){
+  fetch(BASE_URL + "/tasks", {
+    headers: {
+      "Authorization": "Bearer " + getToken()
+    }
+  })
+  .then(res => res.json())
+  .then(d => {
+    tlist.innerHTML = d.map(t => `<li>${t.title} - ${t.status}</li>`).join("");
+  });
+}
+
+function addTask(){
+  const titleVal = document.getElementById("title").value;
+
+  fetch(BASE_URL + "/tasks", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + getToken()
+    },
+    body: JSON.stringify({
+      title: titleVal,
+      status: "TODO"
+    })
+  }).then(loadTasks);
+}
+
+
+showLogin();
+</script>
+
+</body>
+</html>
